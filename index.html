@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vanilla JS Invoice Builder</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- html2pdf.js CDN for PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        /* Custom styles for printing */
+        @media print {
+            .print\:hidden { display: none !important; }
+            .print\:block { display: block !important; }
+            body { background-color: #fff !important; }
+            #invoice-to-print { box-shadow: none !important; margin: 0 !important; }
+        }
+        /* Style for the container to ensure smooth rendering before PDF export */
+        .invoice-container {
+            transition: all 0.3s ease;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gray-100 p-4 sm:p-8 font-[Inter]">
+
+    <!-- Control Panel (Hidden on Print) -->
+    <div id="control-panel" class="mb-6 p-4 bg-white rounded-xl shadow-lg print:hidden">
+        <h2 class="text-lg font-semibold text-gray-800 mb-3">Invoice Actions</h2>
+        <div id="invoice-actions" class="flex flex-col sm:flex-row gap-4">
+            <button id="export-pdf-btn"
+                class="flex items-center justify-center space-x-2 flex-1 px-6 py-3 text-white bg-green-600 rounded-xl hover:bg-green-700 transition duration-200 shadow-md hover:shadow-lg">
+                <i data-lucide="download" class="w-5 h-5"></i>
+                <span>Export to PDF</span>
+            </button>
+            <button id="print-invoice-btn"
+                class="flex items-center justify-center space-x-2 flex-1 px-6 py-3 text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 transition duration-200 shadow-md hover:shadow-lg">
+                <i data-lucide="printer" class="w-5 h-5"></i>
+                <span>Print Invoice</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Invoice Document Preview/Editor -->
+    <div id="invoice-to-print" class="invoice-container bg-white p-6 sm:p-10 lg:p-12 rounded-xl shadow-2xl mx-auto max-w-4xl">
+        
+        <!-- Header Section -->
+        <div class="flex justify-between items-start mb-10">
+            <div>
+                <h1 class="text-3xl font-extrabold text-indigo-700 tracking-tight">INVOICE</h1>
+                <p id="invoice-number-display" class="text-sm text-gray-500 mt-1"># INV-2024-001</p>
+            </div>
+            <div class="text-right">
+                <h2 class="text-xl font-semibold text-gray-800">Your Company Name</h2>
+                <p class="text-sm text-gray-600">543 Tech Hub, Silicon Valley</p>
+                <p class="text-sm text-gray-600">contact@yourcompany.com</p>
+            </div>
+        </div>
+
+        <!-- Client & Billing Section -->
+        <div id="invoice-details-form" class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12 border-b pb-8">
+            <!-- Client Info Column -->
+            <div>
+                <h3 class="text-sm font-semibold text-gray-600 mb-2 uppercase">Bill To</h3>
+                <textarea
+                    id="clientName"
+                    name="clientName"
+                    class="w-full p-2 text-md font-medium text-gray-800 rounded-md border border-gray-300 focus:ring-indigo-500 focus:border-indigo-500 resize-none h-20"
+                    placeholder="Client Name"
+                ></textarea>
+                <textarea
+                    id="clientAddress"
+                    name="clientAddress"
+                    class="w-full p-2 text-sm text-gray-600 rounded-md border border-gray-300 focus:ring-indigo-500 focus:border-indigo-500 resize-none h-24 mt-2"
+                    placeholder="Client Address"
+                ></textarea>
+            </div>
+            
+            <!-- Invoice Details Columns -->
+            <div class="col-span-1 md:col-span-2 grid grid-cols-2 gap-4">
+                <div class="mb-4">
+                    <label class="block text-xs font-medium text-gray-500 uppercase">Invoice No.</label>
+                    <input type="text" id="invoiceNumber" name="invoiceNumber"
+                        class="mt-1 p-2 w-full text-sm font-semibold rounded-md border border-indigo-300 focus:ring-indigo-500 focus:border-indigo-500" />
+                </div>
+                <div class="mb-4">
+                    <label class="block text-xs font-medium text-gray-500 uppercase">Invoice Date</label>
+                    <input type="date" id="date" name="date"
+                        class="mt-1 p-2 w-full text-sm font-semibold rounded-md border border-indigo-300 focus:ring-indigo-500 focus:border-indigo-500" />
+                </div>
+                <div class="mb-4">
+                    <label class="block text-xs font-medium text-gray-500 uppercase">Due Date</label>
+                    <input type="date" id="dueDate" name="dueDate"
+                        class="mt-1 p-2 w-full text-sm font-semibold rounded-md border border-indigo-300 focus:ring-indigo-500 focus:border-indigo-500" />
+                </div>
+                <div class="mb-4">
+                    <label class="block text-xs font-medium text-gray-500 uppercase">Tax Rate (%)</label>
+                    <input type="number" id="taxRate" name="taxRate" min="0" step="0.1"
+                        class="mt-1 p-2 w-full text-sm font-semibold rounded-md border border-indigo-300 focus:ring-indigo-500 focus:border-indigo-500" />
+                </div>
+            </div>
+        </div>
+
+        <!-- Line Items Table -->
+        <div class="mb-8 overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/2">Description</th>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Qty</th>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Rate (USD)</th>
+                        <th class="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Amount (USD)</th>
+                        <th class="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider w-10 print:hidden"></th>
+                    </tr>
+                </thead>
+                <tbody id="item-list-body" class="bg-white divide-y divide-gray-200">
+                    <!-- Item rows will be injected here by JavaScript -->
+                </tbody>
+            </table>
+            <div class="mt-4 print:hidden">
+                <button id="add-item-btn"
+                    class="flex items-center space-x-2 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition duration-150 shadow-md hover:shadow-lg">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Add Line Item</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Totals Summary -->
+        <div class="flex justify-end">
+            <div class="w-full md:w-80 space-y-3 p-4 bg-gray-50 rounded-lg shadow-inner">
+                <div class="flex justify-between">
+                    <span class="text-sm font-medium text-gray-600">Subtotal</span>
+                    <span id="subtotal-display" class="text-sm font-medium text-gray-800">$0.00</span>
+                </div>
+                <div class="flex justify-between items-center border-t border-gray-200 pt-3">
+                    <span class="text-sm font-medium text-gray-700">Tax (<span id="tax-rate-display">10</span>%)</span>
+                    <span id="tax-amount-display" class="text-sm font-semibold text-gray-700">$0.00</span>
+                </div>
+                <div class="flex justify-between items-center border-t border-gray-300 pt-4">
+                    <span class="text-lg font-bold text-indigo-700">Grand Total</span>
+                    <span id="grand-total-display" class="text-xl font-extrabold text-indigo-700">$0.00</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notes/Terms Section -->
+        <div class="mt-12 pt-8 border-t border-gray-200">
+          <h4 class="text-sm font-semibold text-gray-600 mb-2 uppercase">Payment Terms</h4>
+          <p class="text-sm text-gray-500">Payment is due within 14 days of the invoice date. Thank you for your business!</p>
+        </div>
+        
+        <!-- Signature/Footer (for printable version) -->
+        <div class="mt-12 flex justify-end text-sm text-gray-400">
+          <p class="hidden print:block">Generated by Vanilla JS Invoice Builder.</p>
+        </div>
+    </div>
+
+    <script>
+        // --- State Variables (Equivalent to React State) ---
+        let itemCounter = 3; 
+
+        let clientInfo = { 
+            clientName: 'Client Name (Acme Corp)', 
+            clientAddress: '123 Client St, City, Country' 
+        };
+        
+        let invoiceDetails = {
+            invoiceNumber: 'INV-2024-001',
+            date: new Date().toISOString().substring(0, 10),
+            dueDate: new Date(new Date().setDate(new Date().getDate() + 14)).toISOString().substring(0, 10),
+            taxRate: 10, // Default tax rate in percent
+        };
+        
+        let items = [
+            { id: 1, description: 'Service Fee - Web Design', quantity: 1, rate: 1500.00 },
+            { id: 2, description: 'Monthly Maintenance Contract', quantity: 3, rate: 500.00 },
+        ];
+
+        // --- Core Logic ---
+
+        function calculateTotals() {
+            const subTotal = items.reduce((sum, item) => sum + (item.quantity * item.rate), 0);
+            const taxAmount = (subTotal * invoiceDetails.taxRate) / 100;
+            const grandTotal = subTotal + taxAmount;
+
+            return {
+                subTotal: subTotal,
+                taxAmount: taxAmount,
+                grandTotal: grandTotal,
+            };
+        }
+
+        function renderInvoice() {
+            // 1. Render Invoice Details (Client, Number, Dates, Tax Rate Input)
+            document.getElementById('clientName').value = clientInfo.clientName;
+            document.getElementById('clientAddress').value = clientInfo.clientAddress;
+            document.getElementById('invoiceNumber').value = invoiceDetails.invoiceNumber;
+            document.getElementById('date').value = invoiceDetails.date;
+            document.getElementById('dueDate').value = invoiceDetails.dueDate;
+            document.getElementById('taxRate').value = invoiceDetails.taxRate;
+            document.getElementById('invoice-number-display').textContent = `# ${invoiceDetails.invoiceNumber}`;
+
+            // 2. Render Line Items Table
+            const tbody = document.getElementById('item-list-body');
+            tbody.innerHTML = items.map(item => {
+                const amount = (item.quantity * item.rate).toFixed(2);
+                return `
+                    <tr data-id="${item.id}" class="hover:bg-indigo-50/50 transition duration-100">
+                        <td class="p-3 whitespace-nowrap">
+                            <input type="text" data-field="description" value="${item.description}"
+                                class="w-full p-2 text-sm rounded-md border border-gray-200 focus:ring-indigo-500 focus:border-indigo-500" />
+                        </td>
+                        <td class="p-3 whitespace-nowrap">
+                            <input type="number" data-field="quantity" min="0.01" step="0.01" value="${item.quantity}"
+                                class="w-full p-2 text-sm text-center rounded-md border border-gray-200 focus:ring-indigo-500 focus:border-indigo-500" />
+                        </td>
+                        <td class="p-3 whitespace-nowrap">
+                            <input type="number" data-field="rate" min="0.00" step="0.01" value="${item.rate}"
+                                class="w-full p-2 text-sm text-right rounded-md border border-gray-200 focus:ring-indigo-500 focus:border-indigo-500" />
+                        </td>
+                        <td class="p-3 text-right whitespace-nowrap font-medium text-gray-800">
+                            $${amount}
+                        </td>
+                        <td class="p-3 text-right whitespace-nowrap print:hidden">
+                            <button data-action="delete" data-id="${item.id}"
+                                class="p-1 text-red-500 hover:text-red-700 rounded-full hover:bg-red-100 transition duration-150"
+                                aria-label="Delete item">
+                                <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            
+            // 3. Render Totals
+            const totals = calculateTotals();
+            document.getElementById('subtotal-display').textContent = `$${totals.subTotal.toFixed(2)}`;
+            document.getElementById('tax-rate-display').textContent = invoiceDetails.taxRate;
+            document.getElementById('tax-amount-display').textContent = `$${totals.taxAmount.toFixed(2)}`;
+            document.getElementById('grand-total-display').textContent = `$${totals.grandTotal.toFixed(2)}`;
+
+            // 4. Re-render icons (required by Lucide)
+            lucide.createIcons();
+        }
+
+        // --- Handlers ---
+
+        function handleInvoiceDetailsInput(e) {
+            const { name, value, id } = e.target;
+            
+            if (name in clientInfo) {
+                clientInfo[name] = value;
+            } else if (name in invoiceDetails) {
+                // Ensure tax rate is handled as a number
+                invoiceDetails[name] = name === 'taxRate' ? parseFloat(value) || 0 : value;
+            }
+            renderInvoice();
+        }
+
+        function handleItemTableEvents(e) {
+            const target = e.target;
+            const row = target.closest('tr');
+            if (!row) return;
+            const id = parseInt(row.dataset.id);
+            const item = items.find(i => i.id === id);
+
+            if (!item) return;
+
+            // Handle item property changes (Description, Qty, Rate)
+            if (target.tagName === 'INPUT' && target.dataset.field) {
+                const field = target.dataset.field;
+                let value = target.value;
+
+                if (field === 'quantity' || field === 'rate') {
+                    item[field] = parseFloat(value) || 0;
+                } else {
+                    item[field] = value;
+                }
+            } 
+            
+            // Handle delete button click
+            else if (target.closest('button') && target.closest('button').dataset.action === 'delete') {
+                deleteItem(id);
+                return; // Stop here after deletion
+            }
+            
+            renderInvoice();
+        }
+
+        function addItem() {
+            items.push({ id: itemCounter++, description: 'New Item', quantity: 1, rate: 0.00 });
+            renderInvoice();
+        }
+
+        function deleteItem(id) {
+            items = items.filter(item => item.id !== id);
+            renderInvoice();
+        }
+        
+        function exportAsPdf() {
+            if (typeof html2pdf === 'undefined') {
+                console.error("html2pdf.js library is not loaded.");
+                return;
+            }
+
+            const element = document.getElementById('invoice-to-print');
+            const controls = document.getElementById('control-panel');
+            const actions = document.getElementById('invoice-actions');
+            const parentContainer = element.parentElement;
+            
+            // Store original styling
+            const originalBg = parentContainer.style.backgroundColor;
+            const originalShadow = parentContainer.style.boxShadow;
+            
+            // Apply print-friendly styles before export
+            parentContainer.style.backgroundColor = 'white';
+            parentContainer.style.boxShadow = 'none';
+
+            if (controls) controls.style.display = 'none';
+            if (actions) actions.style.display = 'none';
+
+            const opt = {
+                margin: 10,
+                filename: `invoice-${invoiceDetails.invoiceNumber}.pdf`,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, logging: false, letterRendering: true },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+
+            html2pdf().from(element).set(opt).save().finally(() => {
+                // Restore styles after generation
+                if (controls) controls.style.display = 'block';
+                if (actions) actions.style.display = 'flex';
+                parentContainer.style.backgroundColor = originalBg;
+                parentContainer.style.boxShadow = originalShadow;
+            });
+        }
+
+        function handlePrint() {
+            window.print();
+        }
+
+        // --- Initialization and Event Listeners ---
+
+        window.onload = function() {
+            // Set up initial state rendering
+            renderInvoice();
+
+            // Event Listeners for Client/Invoice Details (using delegation on the form container)
+            const detailForm = document.getElementById('invoice-details-form');
+            detailForm.addEventListener('input', handleInvoiceDetailsInput);
+
+            // Event Listener for Line Items (using delegation on the table body)
+            const itemListBody = document.getElementById('item-list-body');
+            itemListBody.addEventListener('input', handleItemTableEvents);
+            itemListBody.addEventListener('click', handleItemTableEvents);
+
+            // Event Listener for Add Item Button
+            document.getElementById('add-item-btn').addEventListener('click', addItem);
+            
+            // Event Listeners for Action Buttons
+            document.getElementById('export-pdf-btn').addEventListener('click', exportAsPdf);
+            document.getElementById('print-invoice-btn').addEventListener('click', handlePrint);
+        };
+    </script>
+</body>
+</html>
